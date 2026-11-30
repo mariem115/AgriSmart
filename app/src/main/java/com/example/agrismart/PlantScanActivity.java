@@ -3,6 +3,9 @@ package com.example.agrismart;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
@@ -11,6 +14,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 import com.example.agrismart.databinding.ActivityPlantScanBinding;
 import com.example.agrismart.databinding.ItemHistoryBinding;
@@ -28,6 +32,7 @@ import org.tensorflow.lite.Tensor;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -49,6 +54,7 @@ public class PlantScanActivity extends AppCompatActivity {
     private static final String MODEL_FILE = "plant_model.tflite"; // dans app/src/main/assets/
     private static final String LABELS_FILE = "labels.txt";        // une étiquette par ligne
     private static final float MIN_CONFIDENCE = 0.60f;              // seuil de fiabilité
+    private static final float MIN_PLANT_RATIO = 0.10f;             // au moins 10 % de pixels "végétaux"
 
     // Normalisation des pixels : valeur envoyée au modèle = (pixel - MEAN) / STD
     //  - MEAN 0     / STD 1     -> pixels bruts 0..255 (modèle actuel : il se normalise lui-même)
@@ -71,12 +77,16 @@ public class PlantScanActivity extends AppCompatActivity {
     private String resultLabel;
     private float resultConfidence;
     private int treatmentRes;
+    private boolean resultMatchesCrop; // espèce reconnue cohérente avec la culture de la parcelle
 
-    // Photo avec l'appareil (miniature suffisante pour un modèle en 224 x 224)
-    private final ActivityResultLauncher<Void> takePicture =
-            registerForActivityResult(new ActivityResultContracts.TakePicturePreview(), bitmap -> {
-                if (bitmap != null) {
-                    analyze(bitmap);
+    // Photo pleine taille avec l'appareil, enregistrée dans le cache de l'application (FileProvider)
+    private final ActivityResultLauncher<Uri> takePicture =
+            registerForActivityResult(new ActivityResultContracts.TakePicture(), saved -> {
+                if (Boolean.TRUE.equals(saved)) {
+                    Bitmap bitmap = loadBitmap(cameraPhotoUri());
+                    if (bitmap != null) {
+                        analyze(bitmap);
+                    }
                 }
             });
 
@@ -101,12 +111,20 @@ public class PlantScanActivity extends AppCompatActivity {
         FirebaseStorage.getInstance().setMaxUploadRetryTimeMillis(15000);
 
         binding.btnBack.setOnClickListener(v -> finish());
-        binding.btnCamera.setOnClickListener(v -> takePicture.launch(null));
-        binding.btnGallery.setOnClickListener(v -> pickImage.launch("image/*"));
+        binding.btnCamera.setOnClickListener(v -> {
+            if (parcelChosen()) {
+                launchCamera();
+            }
+        });
+        binding.btnGallery.setOnClickListener(v -> {
+            if (parcelChosen()) {
+                pickImage.launch("image/*");
+            }
+        });
         binding.btnNewPhoto.setOnClickListener(v -> showCapture());
         binding.btnRetake.setOnClickListener(v -> {
             showCapture();
-            takePicture.launch(null);
+            launchCamera();
         });
         binding.btnSave.setOnClickListener(v -> saveDiagnostic());
 
@@ -132,10 +150,48 @@ public class PlantScanActivity extends AppCompatActivity {
                 return;
             }
             binding.dropParcel.setSimpleItems(AppHelper.parcelNames(parcels));
-            binding.dropParcel.setOnItemClickListener((p, v, position, id) -> chosenParcel = parcels.get(position));
-            chosenParcel = parcels.get(0);
-            binding.dropParcel.setText(chosenParcel.getName(), false);
+            binding.dropParcel.setOnItemClickListener((p, v, position, id) -> {
+                chosenParcel = parcels.get(position);
+                showCropWarning();
+            });
+            // Une seule parcelle : choisie d'office. Sinon l'utilisateur la choisit lui-même,
+            // pour ne pas marquer "malade" une autre parcelle que celle photographiée.
+            if (parcels.size() == 1) {
+                chosenParcel = parcels.get(0);
+                binding.dropParcel.setText(chosenParcel.getName(), false);
+                showCropWarning();
+            }
         });
+    }
+
+    /** Vrai si une parcelle est choisie (ou s'il n'y en a aucune) ; sinon ouvre la liste. */
+    private boolean parcelChosen() {
+        if (chosenParcel != null || parcels.isEmpty()) {
+            return true;
+        }
+        AppHelper.toast(this, getString(R.string.scan_choose_parcel_first));
+        binding.dropParcel.requestFocus();
+        binding.dropParcel.showDropDown();
+        return false;
+    }
+
+    /** Fichier de la photo prise avec l'appareil (toujours le même, dans le cache). */
+    private Uri cameraPhotoUri() {
+        File folder = new File(getCacheDir(), "photos");
+        if (!folder.exists()) {
+            folder.mkdirs();
+        }
+        return FileProvider.getUriForFile(this, getPackageName() + ".fileprovider",
+                new File(folder, "scan.jpg"));
+    }
+
+    private void launchCamera() {
+        try {
+            takePicture.launch(cameraPhotoUri());
+        } catch (Exception e) {
+            // Pas d'application appareil photo sur le téléphone
+            AppHelper.toast(this, getString(R.string.scan_image_error));
+        }
     }
 
     // =====================================================================
@@ -152,6 +208,7 @@ public class PlantScanActivity extends AppCompatActivity {
         binding.tvTitle.setText(R.string.scan_title);
         binding.btnSave.setEnabled(true);
         binding.progress.setVisibility(View.GONE);
+        showCropWarning();
     }
 
     private void showPhoto(Bitmap bitmap) {
@@ -253,6 +310,27 @@ public class PlantScanActivity extends AppCompatActivity {
         return (value - PIXEL_MEAN) / PIXEL_STD;
     }
 
+    /**
+     * Part des pixels "végétaux" : teinte jaune à vert (45° à 170°), assez saturée, pas trop sombre.
+     * Testé : main (toutes carnations), mur, gris, bois foncé, bleu < 4 % ; feuille en gros plan > 20 %,
+     * feuille jaunie ou couverte à 80 % de taches brunes > 10 %. Limite : un objet jaune ou vert passe.
+     */
+    static float plantRatio(Bitmap bitmap) {
+        int size = 64;
+        Bitmap small = Bitmap.createScaledBitmap(bitmap, size, size, true);
+        int[] pixels = new int[size * size];
+        small.getPixels(pixels, 0, size, 0, 0, size, size);
+        float[] hsv = new float[3];
+        int plant = 0;
+        for (int pixel : pixels) {
+            Color.colorToHSV(pixel, hsv);
+            if (hsv[0] >= 45f && hsv[0] <= 170f && hsv[1] >= 0.20f && hsv[2] >= 0.15f) {
+                plant++;
+            }
+        }
+        return plant / (float) pixels.length;
+    }
+
     /** Si le modèle renvoie des "logits" (pas des probabilités), on applique softmax. */
     private static float[] toProbabilities(float[] scores) {
         float sum = 0;
@@ -294,25 +372,45 @@ public class PlantScanActivity extends AppCompatActivity {
             return;
         }
 
+        binding.layoutCapture.setVisibility(View.GONE);
+        binding.tvTitle.setText(R.string.scan_result_title);
+
+        // Le modèle répond toujours par une de ses 38 classes, même pour une main ou un mur :
+        // on vérifie d'abord qu'il y a assez de végétation sur la photo.
+        if (plantRatio(bitmap) < MIN_PLANT_RATIO) {
+            resultLabel = null; // rien à enregistrer
+            binding.layoutLowScore.setVisibility(View.VISIBLE);
+            binding.tvLowScore.setText(R.string.scan_not_a_leaf);
+            binding.progressLow.setVisibility(View.GONE);
+            return;
+        }
+
         float[] scores = classify(bitmap);
         int[] top = topIndexes(scores, 3);
         resultLabel = labelAt(top[0]);
         resultConfidence = scores[top[0]];
         treatmentRes = treatmentFor(resultLabel);
+        String crop = chosenParcel == null ? null : chosenParcel.getCrop();
+        resultMatchesCrop = speciesMatchesCrop(resultLabel, crop);
 
         int percent = Math.round(resultConfidence * 100);
-        binding.layoutCapture.setVisibility(View.GONE);
-        binding.tvTitle.setText(R.string.scan_result_title);
 
         if (resultConfidence < MIN_CONFIDENCE) {
             // Score trop faible : pas de diagnostic douteux, on demande une autre photo
             binding.layoutLowScore.setVisibility(View.VISIBLE);
             binding.tvLowScore.setText(getString(R.string.scan_low_score, percent));
+            binding.progressLow.setVisibility(View.VISIBLE);
             binding.progressLow.setProgressCompat(percent, false);
             return;
         }
 
         binding.layoutResult.setVisibility(View.VISIBLE);
+        if (!resultMatchesCrop) {
+            // Ex : feuille de tomate reconnue sur une parcelle d'oliviers
+            binding.tvCropWarning.setVisibility(View.VISIBLE);
+            binding.tvCropWarning.setText(getString(R.string.scan_species_mismatch,
+                    speciesOf(resultLabel), cropLabel(crop)));
+        }
         binding.tvDisease.setText(prettyLabel(resultLabel));
         binding.tvConfidence.setText(getString(R.string.percent_value, percent));
         binding.progressConfidence.setProgressCompat(percent, false);
@@ -391,6 +489,65 @@ public class PlantScanActivity extends AppCompatActivity {
         return R.string.treat_generic;
     }
 
+    // =====================================================================
+    // Cultures couvertes par le modèle (PlantVillage : 14 espèces, dont
+    // tomate, pomme de terre, poivron, courge, maïs, orange, vigne, pommier...)
+    // =====================================================================
+
+    /** Avertissement sous la parcelle choisie si sa culture n'est pas (ou peu) connue du modèle. */
+    private void showCropWarning() {
+        String crop = chosenParcel == null ? null : chosenParcel.getCrop();
+        int message = cropWarningFor(crop);
+        binding.tvCropWarning.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
+        if (message != 0) {
+            binding.tvCropWarning.setText(getString(message, cropLabel(crop)));
+        }
+    }
+
+    private String cropLabel(String crop) {
+        return AppHelper.labelOf(this, R.array.crop_codes, R.array.crop_labels, crop);
+    }
+
+    /** Message à afficher pour une culture (0 = culture couverte ou inconnue : pas de message). */
+    static int cropWarningFor(String crop) {
+        if ("olive".equals(crop) || "date_palm".equals(crop)) {
+            return R.string.scan_crop_not_covered;
+        } else if ("citrus".equals(crop)) {
+            return R.string.scan_crop_citrus;
+        } else if ("cereal".equals(crop)) {
+            return R.string.scan_crop_cereal;
+        }
+        return 0;
+    }
+
+    /** Espèce d'une étiquette : "Pepper,_bell___Bacterial_spot" -> "Pepper, bell". */
+    static String speciesOf(String label) {
+        int end = label.indexOf("___");
+        return prettyLabel(end < 0 ? label : label.substring(0, end));
+    }
+
+    /**
+     * Vrai si l'espèce reconnue peut appartenir à la culture de la parcelle.
+     * Culture "autre" ou inconnue : on ne peut pas vérifier, donc vrai.
+     */
+    static boolean speciesMatchesCrop(String label, String crop) {
+        if (label == null || crop == null || "other".equals(crop)) {
+            return true;
+        }
+        String species = speciesOf(label).toLowerCase(Locale.ROOT);
+        switch (crop) {
+            case "vegetable":
+                return species.startsWith("tomato") || species.startsWith("potato")
+                        || species.startsWith("pepper") || species.startsWith("squash");
+            case "citrus":
+                return species.startsWith("orange");
+            case "cereal":
+                return species.startsWith("corn");
+            default:
+                return false; // olivier, palmier dattier : absents du modèle
+        }
+    }
+
     private static boolean isHealthy(String label) {
         return label != null && treatmentFor(label) == R.string.treat_healthy;
     }
@@ -447,8 +604,9 @@ public class PlantScanActivity extends AppCompatActivity {
     private void writeDiagnostic(DocumentReference ref, Diagnostic diagnostic) {
         ref.set(diagnostic).addOnFailureListener(e -> AppHelper.toast(this, AppHelper.errorMessage(this, e)));
 
-        // L'agriculteur : l'état de santé de la parcelle suit le diagnostic
-        if (AppHelper.isFarmer(this) && chosenParcel != null) {
+        // L'agriculteur : l'état de santé de la parcelle suit le diagnostic,
+        // seulement si l'espèce reconnue correspond à la culture de la parcelle
+        if (AppHelper.isFarmer(this) && chosenParcel != null && resultMatchesCrop) {
             String health = isHealthy(resultLabel) ? Parcel.HEALTH_HEALTHY : Parcel.HEALTH_SICK;
             db.collection("parcels").document(chosenParcel.getParcelId()).update("healthStatus", health);
         }
@@ -519,12 +677,46 @@ public class PlantScanActivity extends AppCompatActivity {
             }
             BitmapFactory.Options decode = new BitmapFactory.Options();
             decode.inSampleSize = sample;
+            Bitmap bitmap;
             try (InputStream in = getContentResolver().openInputStream(uri)) {
-                return BitmapFactory.decodeStream(in, null, decode);
+                bitmap = BitmapFactory.decodeStream(in, null, decode);
             }
+            if (bitmap == null) {
+                AppHelper.toast(this, getString(R.string.scan_image_error));
+                return null;
+            }
+            // 3) Remettre la photo à l'endroit (l'appareil photo note l'orientation dans l'EXIF)
+            int rotation = exifRotation(uri);
+            if (rotation != 0) {
+                Matrix matrix = new Matrix();
+                matrix.postRotate(rotation);
+                bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+            }
+            return bitmap;
         } catch (IOException e) {
             AppHelper.toast(this, getString(R.string.scan_image_error));
             return null;
         }
+    }
+
+    /** Rotation à appliquer d'après l'EXIF de la photo (0 si absent ou illisible). */
+    private int exifRotation(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) {
+                return 0;
+            }
+            int orientation = new ExifInterface(in).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+            if (orientation == ExifInterface.ORIENTATION_ROTATE_90) {
+                return 90;
+            } else if (orientation == ExifInterface.ORIENTATION_ROTATE_180) {
+                return 180;
+            } else if (orientation == ExifInterface.ORIENTATION_ROTATE_270) {
+                return 270;
+            }
+        } catch (IOException e) {
+            // Pas d'EXIF lisible : on garde l'image telle quelle
+        }
+        return 0;
     }
 }

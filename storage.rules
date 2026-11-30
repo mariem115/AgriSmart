@@ -6,9 +6,13 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /farms/{farmId}/{allPaths=**} {
+      // Membre = même ferme ET (agriculteur, ou ouvrier dont la fiche n'a pas été supprimée).
+      // Les lectures répétées du même document sont mises en cache (une seule lecture facturée).
       function isMember() {
         return request.auth != null
-          && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.farmId == farmId;
+          && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.farmId == farmId
+          && (firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'farmer'
+              || firestore.exists(/databases/(default)/documents/workers/$(request.auth.uid)));
       }
       allow read: if isMember();
       // Images de moins de 5 Mo uniquement

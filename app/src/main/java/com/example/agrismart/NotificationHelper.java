@@ -86,6 +86,8 @@ public class NotificationHelper {
         }
         Context app = context.getApplicationContext();
         SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        // Une liste par ouvrier : deux comptes sur le même téléphone ne se mélangent pas
+        String knownKey = "known_tasks_" + AppHelper.getUid(app);
 
         taskListener = FirebaseFirestore.getInstance().collection("tasks")
                 .whereEqualTo("farmId", AppHelper.getFarmId(app))
@@ -95,8 +97,8 @@ public class NotificationHelper {
                         return;
                     }
                     // Première fois sur ce téléphone : on mémorise sans notifier
-                    boolean firstSync = !prefs.contains("known_tasks");
-                    Set<String> known = new HashSet<>(prefs.getStringSet("known_tasks", new HashSet<>()));
+                    boolean firstSync = !prefs.contains(knownKey);
+                    Set<String> known = new HashSet<>(prefs.getStringSet(knownKey, new HashSet<>()));
 
                     for (DocumentChange change : snapshots.getDocumentChanges()) {
                         if (change.getType() != DocumentChange.Type.ADDED) {
@@ -112,7 +114,7 @@ public class NotificationHelper {
                                     TasksActivity.class);
                         }
                     }
-                    prefs.edit().putStringSet("known_tasks", known).apply();
+                    prefs.edit().putStringSet(knownKey, known).apply();
                 });
     }
 

@@ -26,6 +26,9 @@ public class SplashActivity extends AppCompatActivity {
     }
 
     private void openNextScreen() {
+        if (isFinishing() || isDestroyed()) {
+            return; // l'utilisateur a quitté pendant le logo : on n'ouvre rien
+        }
         // Connecté ET session enregistrée -> tableau de bord, sinon -> connexion
         boolean loggedIn = FirebaseAuth.getInstance().getCurrentUser() != null
                 && AppHelper.getFarmId(this) != null;

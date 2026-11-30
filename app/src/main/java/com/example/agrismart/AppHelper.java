@@ -25,6 +25,7 @@ import com.github.mikephil.charting.components.XAxis;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.datepicker.MaterialDatePicker;
 import com.google.firebase.FirebaseNetworkException;
+import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 import com.google.firebase.auth.FirebaseAuthUserCollisionException;
@@ -76,6 +77,16 @@ public class AppHelper {
 
     public static void clearSession(Context context) {
         prefs(context).edit().clear().apply();
+    }
+
+    /** Déconnexion complète puis retour à l'écran de connexion (pile d'écrans vidée). */
+    public static void logout(Activity activity) {
+        NotificationHelper.stopTaskListener();
+        FirebaseAuth.getInstance().signOut();
+        clearSession(activity);
+        Intent intent = new Intent(activity, LoginActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        activity.startActivity(intent);
     }
 
     public static String getUid(Context context) {
@@ -228,10 +239,33 @@ public class AppHelper {
         return editText.getText() == null ? "" : editText.getText().toString().trim();
     }
 
-    /** Lit un nombre saisi ("3,5" ou "3.5"). Renvoie null si le texte n'est pas un nombre. */
+    /**
+     * Lit un nombre saisi ("3,5", "3.5" ou en chiffres arabes "٣٫٥").
+     * Renvoie null si le texte n'est pas un nombre.
+     */
     public static Double parseNumber(String text) {
+        if (text == null) {
+            return null;
+        }
+        StringBuilder clean = new StringBuilder();
+        for (char c : text.toCharArray()) {
+            if (c >= '\u0660' && c <= '\u0669') {
+                clean.append((char) ('0' + (c - '\u0660')));      // chiffres arabes ٠ à ٩
+            } else if (c >= '\u06F0' && c <= '\u06F9') {
+                clean.append((char) ('0' + (c - '\u06F0')));      // variante ۰ à ۹
+            } else if (c == ',' || c == '\u066B') {
+                clean.append('.');                                 // virgule ou séparateur décimal arabe ٫
+            } else if (c == '\u066C' || Character.isSpaceChar(c)
+                    || Character.getType(c) == Character.FORMAT) {
+                // séparateur de milliers arabe, espaces et marques de sens d'écriture : ignorés
+                continue;
+            } else {
+                clean.append(c);
+            }
+        }
         try {
-            return Double.parseDouble(text.replace(',', '.'));
+            double value = Double.parseDouble(clean.toString());
+            return Double.isNaN(value) || Double.isInfinite(value) ? null : value;
         } catch (NumberFormatException e) {
             return null;
         }

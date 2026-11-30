@@ -1,6 +1,7 @@
 package com.example.agrismart;
 
 import android.content.res.ColorStateList;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 
@@ -144,21 +145,45 @@ public class IrrigationActivity extends AppCompatActivity {
             showStatus(getString(R.string.weather_no_key));
             return;
         }
-        if (parcel.getLatitude() == null || parcel.getLongitude() == null) {
-            showStatus(getString(R.string.irrigation_no_gps));
-            return;
-        }
         showStatus(getString(R.string.loading));
         Parcel requested = parcel;
-        AppHelper.getWeather("forecast?lat=" + parcel.getLatitude() + "&lon=" + parcel.getLongitude(), json -> {
+        if (parcel.getLatitude() != null && parcel.getLongitude() != null) {
+            requestForecast(requested, "forecast?lat=" + parcel.getLatitude()
+                    + "&lon=" + parcel.getLongitude(), null);
+            return;
+        }
+        // Parcelle sans GPS : prévisions de la région de la ferme (moins précises)
+        db.collection("farms").document(AppHelper.getFarmId(this)).get()
+                .addOnSuccessListener(doc -> {
+                    if (requested != parcel) {
+                        return;
+                    }
+                    String region = doc.getString("region");
+                    if (region == null || region.isEmpty()) {
+                        showStatus(getString(R.string.irrigation_no_gps));
+                        return;
+                    }
+                    requestForecast(requested, "forecast?q=" + Uri.encode(region + ",TN"),
+                            getString(R.string.irrigation_region_weather, region));
+                })
+                .addOnFailureListener(e -> showStatus(getString(R.string.irrigation_no_gps)));
+    }
+
+    /**
+     * Appelle les prévisions OpenWeather puis calcule le conseil.
+     * "note" reste affichée au-dessus du conseil (null = aucune note).
+     */
+    private void requestForecast(Parcel requested, String pathAndQuery, String note) {
+        AppHelper.getWeather(pathAndQuery, json -> {
             if (requested != parcel) {
                 return; // l'utilisateur a changé de parcelle entre-temps
             }
             if (json == null) {
-                showStatus(getString(R.string.weather_unavailable));
+                // Par région : la ville n'est peut-être pas connue d'OpenWeather -> demander le GPS
+                showStatus(getString(note == null ? R.string.weather_unavailable : R.string.irrigation_no_gps));
                 return;
             }
-            showStatus(null);
+            showStatus(note);
             analyzeWeather(json);
         });
     }
@@ -224,7 +249,9 @@ public class IrrigationActivity extends AppCompatActivity {
         for (int i = 0; i < days.size(); i++) {
             DayForecast day = days.get(i);
             ItemForecastDayBinding column = ItemForecastDayBinding.inflate(getLayoutInflater(), binding.layoutDays, false);
-            column.tvDay.setText(i == 0 ? getString(R.string.today) : dayName.format(day.date));
+            // Le soir, la 1re prévision peut déjà être demain : on compare vraiment les dates
+            column.tvDay.setText(AppHelper.sameDay(day.date, new Date())
+                    ? getString(R.string.today) : dayName.format(day.date));
             column.ivWeather.setImageResource(day.rain ? R.drawable.ic_umbrella
                     : (day.clouds ? R.drawable.ic_cloud : R.drawable.ic_sun));
             column.tvTemp.setText(getString(R.string.temperature_value, Math.round(day.maxTemp)));
@@ -269,7 +296,8 @@ public class IrrigationActivity extends AppCompatActivity {
         binding.tvSoil.setText(soilDry ? R.string.irrigation_soil_dry : R.string.irrigation_soil_wet);
         binding.tvRule.setText(ruleText);
         binding.cardAdvice.setVisibility(View.VISIBLE);
-        binding.btnDone.setEnabled(true);
+        // "Arrosage effectué" seulement si l'arrosage est conseillé (sinon la quantité affichée est "—")
+        binding.btnDone.setEnabled(shouldWater);
     }
 
     /** Besoin en eau indicatif (litres / m²) selon la culture. */
@@ -294,6 +322,7 @@ public class IrrigationActivity extends AppCompatActivity {
         if (parcel == null) {
             return;
         }
+        binding.btnDone.setEnabled(false); // évite d'enregistrer deux fois le même arrosage
         DocumentReference ref = db.collection("irrigations").document();
         Irrigation irrigation = new Irrigation();
         irrigation.setIrrigId(ref.getId());

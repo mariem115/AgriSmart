@@ -79,6 +79,23 @@
                 app:drawableStartCompat="@drawable/ic_warning"
                 app:drawableTint="@color/orange" />
 
+            <!-- Culture de la parcelle absente du modèle, ou espèce reconnue différente de la culture -->
+            <TextView
+                android:id="@+id/tvCropWarning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_rounded"
+                android:backgroundTint="@color/yellow_soft"
+                android:drawablePadding="8dp"
+                android:gravity="center_vertical"
+                android:padding="12dp"
+                android:textColor="@color/orange"
+                android:textSize="13sp"
+                android:visibility="gone"
+                app:drawableStartCompat="@drawable/ic_info"
+                app:drawableTint="@color/orange" />
+
             <!-- Image : aperçu / photo analysée -->
             <FrameLayout
                 android:layout_width="match_parent"

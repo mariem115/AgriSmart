@@ -24,10 +24,14 @@ import com.example.agrismart.model.Parcel;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.WriteBatch;
 
 import java.text.DateFormat;
 import java.util.ArrayList;
@@ -429,12 +433,39 @@ public class ParcelDetailActivity extends AppCompatActivity {
                 .setMessage(getString(R.string.parcel_delete_confirm, parcel.getName()))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.btn_delete, (dialog, which) -> {
-                    db.collection("parcels").document(parcel.getParcelId()).delete()
-                            .addOnFailureListener(e -> toast(AppHelper.errorMessage(this, e)));
+                    deleteWithHistory();
                     toast(getString(R.string.parcel_deleted));
                     finish();
                 })
                 .show();
+    }
+
+    /**
+     * Supprime la parcelle avec ses tâches, diagnostics et arrosages, en une seule écriture (batch).
+     * Les finances et les récoltes sont gardées : elles servent aux bilans et à la prévision.
+     */
+    private void deleteWithHistory() {
+        String farmId = AppHelper.getFarmId(this);
+        String parcelId = parcel.getParcelId();
+        List<Task<QuerySnapshot>> queries = new ArrayList<>(); // Task = tâche Firebase, pas model.Task
+        for (String collection : new String[]{"tasks", "diagnostics", "irrigations"}) {
+            queries.add(db.collection(collection)
+                    .whereEqualTo("farmId", farmId)
+                    .whereEqualTo("parcelId", parcelId)
+                    .get());
+        }
+        Tasks.<QuerySnapshot>whenAllSuccess(queries)
+                .addOnSuccessListener(results -> {
+                    WriteBatch batch = db.batch();
+                    for (QuerySnapshot result : results) {
+                        for (DocumentSnapshot doc : result.getDocuments()) {
+                            batch.delete(doc.getReference());
+                        }
+                    }
+                    batch.delete(db.collection("parcels").document(parcelId));
+                    batch.commit().addOnFailureListener(e -> toast(AppHelper.errorMessage(this, e)));
+                })
+                .addOnFailureListener(e -> toast(AppHelper.errorMessage(this, e)));
     }
 
     // =====================================================================

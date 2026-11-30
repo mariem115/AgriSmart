@@ -1,6 +1,5 @@
 package com.example.agrismart;
 
-import android.content.Intent;
 import android.view.View;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -79,12 +78,7 @@ public class ProfileBottomSheet {
         // ---- Déconnexion ----
         sheet.btnLogout.setOnClickListener(v -> {
             dialog.dismiss();
-            NotificationHelper.stopTaskListener();
-            FirebaseAuth.getInstance().signOut();
-            AppHelper.clearSession(activity);
-            Intent intent = new Intent(activity, LoginActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            activity.startActivity(intent);
+            AppHelper.logout(activity);
         });
 
         dialog.show();

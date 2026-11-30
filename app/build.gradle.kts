@@ -46,6 +46,11 @@ android {
         viewBinding = true
         buildConfig = true
     }
+
+    // Tests unitaires sur la JVM : les appels Android non simulés renvoient 0 / null au lieu de planter
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -66,4 +71,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.mpandroidchart)
     implementation(libs.tensorflow.lite)
+
+    // Tests unitaires (clic droit sur app/src/test > Run 'Tests in ...')
+    testImplementation(libs.junit)
 }

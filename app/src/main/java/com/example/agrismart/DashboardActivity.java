@@ -98,6 +98,7 @@ public class DashboardActivity extends AppCompatActivity {
         askNotificationPermission();
         NotificationHelper.createChannel(this);
         if (!farmer) {
+            checkStillInFarm();
             // Notification locale à chaque nouvelle tâche assignée à cet ouvrier
             NotificationHelper.startTaskListener(this);
         }
@@ -141,6 +142,18 @@ public class DashboardActivity extends AppCompatActivity {
             clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.farm_code_title), code));
             AppHelper.toast(this, getString(R.string.farm_code_copied));
         });
+    }
+
+    /** Ouvrier : si l'agriculteur a supprimé sa fiche, il n'a plus accès à la ferme. */
+    private void checkStillInFarm() {
+        db.collection("workers").document(AppHelper.getUid(this)).get()
+                .addOnSuccessListener(doc -> {
+                    // Seulement sur une réponse du serveur (le cache hors ligne peut être incomplet)
+                    if (!doc.exists() && !doc.getMetadata().isFromCache()) {
+                        AppHelper.toast(this, getString(R.string.error_access_removed));
+                        AppHelper.logout(this);
+                    }
+                });
     }
 
     private void open(Class<?> screen) {
@@ -194,49 +207,75 @@ public class DashboardActivity extends AppCompatActivity {
         // "q=Sfax,TN" : la ville de la région, en Tunisie
         AppHelper.getWeather("weather?q=" + Uri.encode(region + ",TN"), json -> {
             if (json == null) {
-                binding.tvWeatherDesc.setText(R.string.weather_unavailable);
+                // Région inconnue d'OpenWeather (ex : "Gouvernorat de Sfax") : position d'une parcelle
+                loadWeatherFromParcel();
                 return;
             }
-            JSONObject main = json.optJSONObject("main");
-            JSONObject wind = json.optJSONObject("wind");
-            JSONObject rain = json.optJSONObject("rain");
-            JSONArray weather = json.optJSONArray("weather");
-
-            double temp = main != null ? main.optDouble("temp", 0) : 0;
-            int humidity = main != null ? main.optInt("humidity", 0) : 0;
-            double windKmh = wind != null ? wind.optDouble("speed", 0) * 3.6 : 0; // m/s -> km/h
-            double rainMm = rain != null ? rain.optDouble("1h", 0) : 0;
-            String description = "";
-            String mainType = "";
-            if (weather != null && weather.optJSONObject(0) != null) {
-                description = weather.optJSONObject(0).optString("description");
-                mainType = weather.optJSONObject(0).optString("main");
-            }
-
-            binding.tvWeatherTemp.setText(getString(R.string.temperature_value, Math.round(temp)));
-            binding.tvWeatherDesc.setText(description.isEmpty() ? ""
-                    : description.substring(0, 1).toUpperCase() + description.substring(1));
-            binding.tvHumidity.setText(getString(R.string.weather_humidity, humidity + " %"));
-            binding.tvWind.setText(getString(R.string.weather_wind, Math.round(windKmh) + " km/h"));
-            binding.tvRain.setText(getString(R.string.weather_rain, AppHelper.formatNumber(rainMm) + " mm"));
-            boolean rainy = mainType.equals("Rain") || mainType.equals("Drizzle") || mainType.equals("Thunderstorm");
-            binding.ivWeather.setImageResource(rainy ? R.drawable.ic_umbrella
-                    : (mainType.equals("Clouds") ? R.drawable.ic_cloud : R.drawable.ic_sun));
-
-            // Alertes météo simples : vent fort (pulvérisation déconseillée) ou pluie
-            weatherAlerts.clear();
-            if (windKmh >= 40) {
-                weatherAlerts.add(new Alert(getString(R.string.alert_wind_title, Math.round(windKmh)),
-                        getString(R.string.alert_wind_text), R.drawable.ic_air,
-                        R.color.orange, R.color.yellow_soft, null));
-            }
-            if (rainy) {
-                weatherAlerts.add(new Alert(getString(R.string.alert_rain_title),
-                        getString(R.string.alert_rain_text), R.drawable.ic_umbrella,
-                        R.color.blue, R.color.blue_soft, farmer ? IrrigationActivity.class : null));
-            }
-            showAlerts();
+            showCurrentWeather(json);
         });
+    }
+
+    /** Météo à la position GPS de la première parcelle qui en a une. */
+    private void loadWeatherFromParcel() {
+        AppHelper.loadParcels(this, parcels -> {
+            for (Parcel parcel : parcels) {
+                if (parcel.getLatitude() != null && parcel.getLongitude() != null) {
+                    AppHelper.getWeather("weather?lat=" + parcel.getLatitude()
+                            + "&lon=" + parcel.getLongitude(), json -> {
+                        if (json == null) {
+                            binding.tvWeatherDesc.setText(R.string.weather_unavailable);
+                        } else {
+                            showCurrentWeather(json);
+                        }
+                    });
+                    return;
+                }
+            }
+            binding.tvWeatherDesc.setText(R.string.weather_unavailable);
+        });
+    }
+
+    /** Affiche la météo actuelle (réponse OpenWeather "weather") et les alertes météo. */
+    private void showCurrentWeather(JSONObject json) {
+        JSONObject main = json.optJSONObject("main");
+        JSONObject wind = json.optJSONObject("wind");
+        JSONObject rain = json.optJSONObject("rain");
+        JSONArray weather = json.optJSONArray("weather");
+
+        double temp = main != null ? main.optDouble("temp", 0) : 0;
+        int humidity = main != null ? main.optInt("humidity", 0) : 0;
+        double windKmh = wind != null ? wind.optDouble("speed", 0) * 3.6 : 0; // m/s -> km/h
+        double rainMm = rain != null ? rain.optDouble("1h", 0) : 0;
+        String description = "";
+        String mainType = "";
+        if (weather != null && weather.optJSONObject(0) != null) {
+            description = weather.optJSONObject(0).optString("description");
+            mainType = weather.optJSONObject(0).optString("main");
+        }
+
+        binding.tvWeatherTemp.setText(getString(R.string.temperature_value, Math.round(temp)));
+        binding.tvWeatherDesc.setText(description.isEmpty() ? ""
+                : description.substring(0, 1).toUpperCase() + description.substring(1));
+        binding.tvHumidity.setText(getString(R.string.weather_humidity, humidity + " %"));
+        binding.tvWind.setText(getString(R.string.weather_wind, Math.round(windKmh) + " km/h"));
+        binding.tvRain.setText(getString(R.string.weather_rain, AppHelper.formatNumber(rainMm) + " mm"));
+        boolean rainy = mainType.equals("Rain") || mainType.equals("Drizzle") || mainType.equals("Thunderstorm");
+        binding.ivWeather.setImageResource(rainy ? R.drawable.ic_umbrella
+                : (mainType.equals("Clouds") ? R.drawable.ic_cloud : R.drawable.ic_sun));
+
+        // Alertes météo simples : vent fort (pulvérisation déconseillée) ou pluie
+        weatherAlerts.clear();
+        if (windKmh >= 40) {
+            weatherAlerts.add(new Alert(getString(R.string.alert_wind_title, Math.round(windKmh)),
+                    getString(R.string.alert_wind_text), R.drawable.ic_air,
+                    R.color.orange, R.color.yellow_soft, null));
+        }
+        if (rainy) {
+            weatherAlerts.add(new Alert(getString(R.string.alert_rain_title),
+                    getString(R.string.alert_rain_text), R.drawable.ic_umbrella,
+                    R.color.blue, R.color.blue_soft, farmer ? IrrigationActivity.class : null));
+        }
+        showAlerts();
     }
 
     // =====================================================================

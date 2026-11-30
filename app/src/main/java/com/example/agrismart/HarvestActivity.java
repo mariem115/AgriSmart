@@ -61,6 +61,7 @@ public class HarvestActivity extends AppCompatActivity {
         binding.recyclerHarvests.setAdapter(adapter);
         AppHelper.styleBarChart(this, binding.chart);
         binding.chart.getLegend().setEnabled(false);
+        binding.chart.setFitBars(true); // sinon la 1re et la dernière barre (la prévision) sont coupées en deux
 
         binding.btnBack.setOnClickListener(v -> finish());
         binding.btnAdd.setOnClickListener(v -> showHarvestDialog());

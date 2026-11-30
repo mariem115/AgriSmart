@@ -131,16 +131,37 @@ public class RegisterActivity extends AppCompatActivity {
     /** Agriculteur : on crée la ferme et le profil en une seule écriture (batch). */
     private void createFarmerAccount(String uid, String name, String email,
                                      String farmName, String region) {
-        String farmId = AppHelper.generateFarmCode();
-        Farm farm = new Farm(farmId, farmName, uid, region);
-        User user = new User(uid, name, email, User.ROLE_FARMER, farmId,
-                AppHelper.getCurrentLanguage());
+        createFarmWithFreeCode(uid, name, email, farmName, region, 5);
+    }
 
-        WriteBatch batch = db.batch();
-        batch.set(db.collection("farms").document(farmId), farm);
-        batch.set(db.collection("users").document(uid), user);
-        batch.commit()
-                .addOnSuccessListener(v -> openDashboard(user))
+    /**
+     * Tire un code de ferme et vérifie qu'il n'est pas déjà pris (32^6 codes possibles,
+     * mais on ne veut jamais tomber sur la ferme d'un autre), puis crée ferme + profil.
+     */
+    private void createFarmWithFreeCode(String uid, String name, String email,
+                                        String farmName, String region, int attemptsLeft) {
+        String farmId = AppHelper.generateFarmCode();
+        db.collection("farms").document(farmId).get()
+                .addOnSuccessListener(existing -> {
+                    if (existing.exists()) {
+                        if (attemptsLeft > 1) {
+                            createFarmWithFreeCode(uid, name, email, farmName, region, attemptsLeft - 1);
+                        } else {
+                            onFirestoreError(new IllegalStateException("farm code"));
+                        }
+                        return;
+                    }
+                    Farm farm = new Farm(farmId, farmName, uid, region);
+                    User user = new User(uid, name, email, User.ROLE_FARMER, farmId,
+                            AppHelper.getCurrentLanguage());
+
+                    WriteBatch batch = db.batch();
+                    batch.set(db.collection("farms").document(farmId), farm);
+                    batch.set(db.collection("users").document(uid), user);
+                    batch.commit()
+                            .addOnSuccessListener(v -> openDashboard(user))
+                            .addOnFailureListener(this::onFirestoreError);
+                })
                 .addOnFailureListener(this::onFirestoreError);
     }
 

@@ -156,7 +156,7 @@
     <string name="btn_delete">حذف</string>
     <string name="parcel_saved">تم حفظ القطعة</string>
     <string name="parcel_deleted">تم حذف القطعة</string>
-    <string name="parcel_delete_confirm">حذف «%1$s»؟ لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="parcel_delete_confirm">حذف «%1$s»؟ سيتم أيضاً حذف مهامها وتشخيصاتها وعمليات الري الخاصة بها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="parcel_not_found">القطعة غير موجودة</string>
     <string name="error_number">رقم غير صالح</string>
     <string name="error_area">يجب أن تكون المساحة أكبر من 0</string>
@@ -206,7 +206,8 @@
     <string name="workers_absent">غائب</string>
     <string name="workers_no_phone">لا يوجد هاتف</string>
     <string name="workers_salary_line">%1$s د.ت / يوم · %2$d يوم هذا الشهر</string>
-    <string name="workers_delete_confirm">حذف %1$s من قائمة العمّال؟</string>
+    <string name="workers_delete_confirm">حذف %1$s من قائمة العمّال؟ إذا كان لديه حساب، سيفقد الوصول إلى الضيعة.</string>
+    <string name="error_access_removed">قام الفلاح بسحب وصولك إلى هذه الضيعة.</string>
     <string name="tasks_title">المهام</string>
     <string name="tasks_my_title">مهامي</string>
     <string name="tasks_add">مهمة جديدة</string>
@@ -307,6 +308,7 @@
     <string name="irrigation_saved">تم حفظ الري</string>
     <string name="irrigation_last">آخر عمليات الري</string>
     <string name="irrigation_history_empty">لا توجد عمليات ري مسجلة</string>
+    <string name="irrigation_region_weather">قطعة بلا موقع GPS: توقعات الطقس للجهة (%1$s). أضف موقعها في القطع لدقة أكبر.</string>
     <string name="irrigation_no_gps">هذه القطعة بدون موقع GPS: أضفه في القطع.</string>
     <string name="weather_no_key">مفتاح OpenWeather مفقود (انظر local.properties)</string>
     <string name="weather_unavailable">الطقس غير متوفر (الشبكة أو المفتاح)</string>
@@ -334,6 +336,12 @@
     <string name="scan_new_photo">صورة جديدة</string>
     <string name="scan_unreliable">تشخيص غير موثوق</string>
     <string name="scan_low_score">درجة الثقة: %1$d %% (أقل من 60 %%)</string>
+    <string name="scan_not_a_leaf">لم يتم العثور على ورقة نبات في الصورة: صوّر ورقة واحدة عن قرب.</string>
+    <string name="scan_crop_not_covered">%1$s: هذا المحصول غير موجود في النموذج الحالي (PlantVillage). التشخيص تقريبي فقط ولن تتغيّر حالة القطعة.</string>
+    <string name="scan_crop_citrus">%1$s: النموذج لا يتعرّف إلا على مرض الاخضرار (HLB) لدى القوارص. لن يتم كشف الأمراض الأخرى.</string>
+    <string name="scan_crop_cereal">%1$s: النموذج لا يغطّي من الحبوب إلا الذرة (لا القمح ولا الشعير). التشخيص تقريبي فقط.</string>
+    <string name="scan_species_mismatch">تعرّف النموذج على ورقة «%1$s» بينما محصول القطعة هو %2$s: النتيجة تقريبية ولن تتغيّر حالة القطعة.</string>
+    <string name="scan_choose_parcel_first">اختر القطعة المعنية أولاً</string>
     <string name="scan_unreliable_text">بدل عرض تشخيص مشكوك فيه، يطلب منك التطبيق صورة جديدة.</string>
     <string name="scan_tips">لصورة أفضل:\n✓ إضاءة طبيعية جيدة دون ظل\n✓ ورقة واحدة في الوسط\n✓ خلفية موحدة وصورة واضحة</string>
     <string name="scan_retake">إعادة التقاط الصورة</string>
@@ -384,6 +392,7 @@
     <string name="profile_saved">تم حفظ الملف</string>
     <string name="seed_button">ملء ببيانات تجريبية (debug)</string>
     <string name="seed_done">تمت إضافة البيانات التجريبية</string>
+    <string name="seed_already">هذه الضيعة تحتوي على قطع بالفعل: لم تتم إضافة البيانات التجريبية (استعمل حساباً جديداً).</string>
     <string name="dashboard_tasks_todo">%1$d للقيام</string>
     <string name="dashboard_tasks_done">%1$d منتهية</string>
     <string name="dashboard_profit_detail">+%1$s / -%2$s د.ت</string>

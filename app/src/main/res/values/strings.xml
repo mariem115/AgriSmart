@@ -159,7 +159,7 @@
     <string name="btn_delete">Supprimer</string>
     <string name="parcel_saved">Parcelle enregistrée</string>
     <string name="parcel_deleted">Parcelle supprimée</string>
-    <string name="parcel_delete_confirm">Supprimer « %1$s » ? Cette action est définitive.</string>
+    <string name="parcel_delete_confirm">Supprimer « %1$s » ? Ses tâches, diagnostics et arrosages seront aussi supprimés. Cette action est définitive.</string>
     <string name="parcel_not_found">Parcelle introuvable</string>
     <string name="error_number">Nombre invalide</string>
     <string name="error_area">La surface doit être supérieure à 0</string>
@@ -209,7 +209,8 @@
     <string name="workers_absent">Absent</string>
     <string name="workers_no_phone">Pas de téléphone</string>
     <string name="workers_salary_line">%1$s DT / jour · %2$d j ce mois</string>
-    <string name="workers_delete_confirm">Supprimer %1$s de la liste des ouvriers ?</string>
+    <string name="workers_delete_confirm">Supprimer %1$s de la liste des ouvriers ? S\'il a un compte, il perdra l\'accès à la ferme.</string>
+    <string name="error_access_removed">Votre accès à cette ferme a été retiré par l\'agriculteur.</string>
     <string name="tasks_title">Tâches</string>
     <string name="tasks_my_title">Mes tâches</string>
     <string name="tasks_add">Nouvelle tâche</string>
@@ -310,6 +311,7 @@
     <string name="irrigation_saved">Arrosage enregistré</string>
     <string name="irrigation_last">Dernières irrigations</string>
     <string name="irrigation_history_empty">Aucun arrosage enregistré</string>
+    <string name="irrigation_region_weather">Parcelle sans GPS : prévisions de la région (%1$s). Ajoutez sa position dans Parcelles pour plus de précision.</string>
     <string name="irrigation_no_gps">Cette parcelle n\'a pas de position GPS : ajoutez-la dans Parcelles.</string>
     <string name="weather_no_key">Clé OpenWeather manquante (voir local.properties)</string>
     <string name="weather_unavailable">Météo indisponible (réseau ou clé invalide)</string>
@@ -337,6 +339,12 @@
     <string name="scan_new_photo">Nouvelle photo</string>
     <string name="scan_unreliable">Diagnostic non fiable</string>
     <string name="scan_low_score">Score de confiance : %1$d %% (moins de 60 %%)</string>
+    <string name="scan_not_a_leaf">Aucune feuille détectée sur la photo : cadrez une seule feuille, en gros plan.</string>
+    <string name="scan_crop_not_covered">%1$s : culture absente du modèle actuel (PlantVillage). Le diagnostic sera seulement indicatif et l\'état de la parcelle ne sera pas modifié.</string>
+    <string name="scan_crop_citrus">%1$s : le modèle ne reconnaît que le greening (HLB) des agrumes. Les autres maladies ne seront pas détectées.</string>
+    <string name="scan_crop_cereal">%1$s : seul le maïs est couvert par le modèle (pas le blé ni l\'orge). Le diagnostic sera seulement indicatif.</string>
+    <string name="scan_species_mismatch">Le modèle a reconnu une feuille de « %1$s », alors que la culture de la parcelle est « %2$s » : résultat indicatif, l\'état de la parcelle n\'est pas modifié.</string>
+    <string name="scan_choose_parcel_first">Choisissez d\'abord la parcelle concernée</string>
     <string name="scan_unreliable_text">Plutôt qu\'afficher un diagnostic douteux, l\'application vous demande une nouvelle photo.</string>
     <string name="scan_tips">Pour une meilleure photo :\n✓ Bonne lumière naturelle, sans ombre\n✓ Une seule feuille, bien au centre\n✓ Fond uni et image nette</string>
     <string name="scan_retake">Reprendre la photo</string>
@@ -387,6 +395,7 @@
     <string name="profile_saved">Profil enregistré</string>
     <string name="seed_button">Remplir avec des données de démo (debug)</string>
     <string name="seed_done">Données de démonstration ajoutées</string>
+    <string name="seed_already">Cette ferme a déjà des parcelles : données de démo non ajoutées (utilisez un compte neuf).</string>
     <string name="dashboard_tasks_todo">%1$d à faire</string>
     <string name="dashboard_tasks_done">%1$d terminée(s)</string>
     <string name="dashboard_profit_detail">+%1$s / -%2$s DT</string>

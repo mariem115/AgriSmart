@@ -35,6 +35,19 @@ public class DemoDataSeeder {
         db = FirebaseFirestore.getInstance();
         farmId = AppHelper.getFarmId(context);
 
+        // Une seule fois par ferme : si des parcelles existent déjà, on n'ajoute rien (pas de doublons)
+        db.collection("parcels").whereEqualTo("farmId", farmId).limit(1).get()
+                .addOnSuccessListener(existing -> {
+                    if (!existing.isEmpty()) {
+                        AppHelper.toast(context, context.getString(R.string.seed_already));
+                        return;
+                    }
+                    readWorkersThenWrite(context, onDone);
+                })
+                .addOnFailureListener(e -> AppHelper.toast(context, AppHelper.errorMessage(context, e)));
+    }
+
+    private static void readWorkersThenWrite(Context context, Runnable onDone) {
         // On lit d'abord les ouvriers qui ont déjà un compte, pour leur assigner une tâche
         db.collection("workers").whereEqualTo("farmId", farmId).get()
                 .addOnSuccessListener(snapshots -> {
@@ -55,6 +68,8 @@ public class DemoDataSeeder {
         Parcel citrus = parcel("Parcelle 2 · Agrumes", "citrus", 1.8, "loam", 34.7398, 10.7600, Parcel.HEALTH_SICK);
         Parcel palm = parcel("Parcelle 3 · Palmeraie", "date_palm", 2.2, "sandy", 33.9197, 8.1335, Parcel.HEALTH_WATCH);
         Parcel wheat = parcel("Parcelle 4 · Blé dur", "cereal", 5.0, "limestone", 36.7256, 9.1817, Parcel.HEALTH_HEALTHY);
+        // Culture couverte par le modèle de diagnostic (tomate) : c'est elle qu'on scanne en démo
+        Parcel tomato = parcel("Parcelle 5 · Tomates sous serre", "vegetable", 0.8, "loam", 34.7452, 10.7389, Parcel.HEALTH_HEALTHY);
 
         // ---------- Ouvriers (sans compte) ----------
         Worker ali = worker("Ali Mansour", "+216 98 123 456", 45, 14, true);
@@ -68,6 +83,7 @@ public class DemoDataSeeder {
         task("Traiter la parcelle 2 (mildiou)", citrus, main, daysFromNow(0, 17), Task.STATUS_TODO);
         task("Désherber l'oliveraie", olive, salah, daysFromNow(1, 8), Task.STATUS_TODO);
         task("Tailler les palmiers", palm, fatma, daysFromNow(3, 9), Task.STATUS_TODO);
+        task("Tuteurer les tomates", tomato, fatma, daysFromNow(2, 8), Task.STATUS_TODO);
         task("Irriguer le blé", wheat, hamdi, daysFromNow(0, 7), Task.STATUS_IN_PROGRESS);
         task("Récolter les oranges", citrus, ali, daysFromNow(-2, 10), Task.STATUS_DONE);
 

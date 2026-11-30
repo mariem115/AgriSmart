@@ -17,19 +17,26 @@ service cloud.firestore {
     function isFarmer() {
       return signedIn() && myProfile().role == 'farmer';
     }
+    // Agriculteur, ou ouvrier dont la fiche existe encore :
+    // supprimer la fiche d'un ouvrier (écran Ouvriers) lui retire l'accès à la ferme
+    function isActiveMember() {
+      return isFarmer()
+        || exists(/databases/$(database)/documents/workers/$(request.auth.uid));
+    }
     // Le document existant appartient à ma ferme
     function inMyFarm() {
-      return signedIn() && resource.data.farmId == myProfile().farmId;
+      return signedIn() && resource.data.farmId == myProfile().farmId && isActiveMember();
     }
     // Le document envoyé appartient à ma ferme
     function newInMyFarm() {
-      return signedIn() && request.resource.data.farmId == myProfile().farmId;
+      return signedIn() && request.resource.data.farmId == myProfile().farmId && isActiveMember();
     }
 
     // ---------- users ----------
     match /users/{uid} {
       // Je lis mon profil et ceux des membres de ma ferme
-      allow read: if signedIn() && (request.auth.uid == uid || resource.data.farmId == myProfile().farmId);
+      allow read: if signedIn() && (request.auth.uid == uid
+        || (resource.data.farmId == myProfile().farmId && isActiveMember()));
       // Création de MON profil :
       //  - agriculteur : la ferme (créée dans le même batch) doit m'appartenir
       //  - ouvrier : la ferme doit exister (code donné par l'agriculteur)
@@ -48,8 +55,10 @@ service cloud.firestore {
 
     // ---------- farms ----------
     match /farms/{farmId} {
-      // Lecture ouverte aux connectés : l'ouvrier doit vérifier le code à l'inscription
-      allow read: if signedIn();
+      // Lecture d'UNE ferme par son code (inscription de l'ouvrier, tableau de bord, profil).
+      // Pas de requête de liste : impossible de parcourir les fermes des autres.
+      allow get: if signedIn();
+      allow list: if false;
       allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid;
       allow delete: if false;
@@ -72,6 +81,8 @@ service cloud.firestore {
     // ---------- workers : agriculteur seulement (salaires) ----------
     match /workers/{workerId} {
       allow read, update, delete: if inMyFarm() && isFarmer();
+      // L'ouvrier peut lire SA fiche (pour savoir s'il fait toujours partie de la ferme)
+      allow get: if signedIn() && request.auth.uid == workerId;
       allow create: if
         // un ouvrier crée SA fiche à l'inscription, avec un salaire à 0
         (signedIn() && request.auth.uid == workerId
